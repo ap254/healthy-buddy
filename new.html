@@ -1,0 +1,966 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="theme-color" content="#14b8a6" id="themeColorMeta" />
+  <title>Health Buddy</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+<!-- App icons (at least ek favicon + 192px achha hai) -->
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png" />
+<!-- Optional: iOS / standalone look better -->
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Health Buddy" />
+<link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <style>
+    :root{
+      --primary:#14b8a6; --primary-2:#0ea5a3; --accent:#8b5cf6;
+      --bg:#f6f9f8; --surface:#ffffff; --text:#0f172a; --muted:#64748b; --border:#e5e7eb; --danger:#ef4444;
+      --ring-empty:#e9eef2; --topbar:#ffffff; --bottombar:#ffffff;
+      --bar-h:64px; --top-h:56px;
+      --safe-top:env(safe-area-inset-top); --safe-bottom:env(safe-area-inset-bottom);
+    }
+    html[data-theme="dark"]{
+      --bg:#0b1118; --surface:#0f172a; --text:#e6eef7; --muted:#9fb1c5; --border:#1f2a3a; --ring-empty:#162233;
+      --topbar:#0f1a21; --bottombar:#0f1a21;
+    }
+    html, body { height: 100dvh; }
+    *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+    body{ margin:0; font-family:system-ui,Segoe UI,Roboto,Inter,Arial; background:var(--bg); color:var(--text);
+      overflow:hidden; overscroll-behavior:none; touch-action:manipulation; }
+    .appbar{ position:fixed; top:0; left:0; right:0; height:var(--top-h);
+      padding:calc(4px + var(--safe-top)) 14px 8px; display:flex; align-items:center; justify-content:space-between;
+      background:var(--topbar); border-bottom:1px solid var(--border); z-index:20; }
+    .brand{display:flex;gap:10px;align-items:center;font-weight:800}
+    .icon-btn{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:12px;padding:8px 10px;cursor:pointer}
+    .content{ position:fixed; top:calc(var(--top-h) + var(--safe-top)); bottom:calc(var(--bar-h) + var(--safe-bottom)); left:0; right:0; overflow:hidden; }
+    .page{position:absolute; inset:0; overflow:auto; padding:16px; -webkit-overflow-scrolling:touch; display:none}
+    .page.active{display:block}
+    .page::-webkit-scrollbar{width:0;height:0}
+    .bnav{ position:fixed; left:0; right:0; bottom:0; height:calc(var(--bar-h) + var(--safe-bottom));
+      padding:8px 8px calc(8px + var(--safe-bottom)); background:var(--bottombar); border-top:1px solid var(--border);
+      display:flex; gap:8px; z-index:20; }
+    .bnav button{flex:1;background:transparent;color:var(--text);border:1px solid var(--border);border-radius:12px;padding:10px;font-weight:700}
+    .bnav button.active{background:var(--primary);border-color:var(--primary);color:#012a25}
+    .bnav button span{display:block;font-size:12px;opacity:.9}
+    .card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:14px;margin:12px 0;box-shadow:0 1px 0 rgba(0,0,0,.04)}
+    h3{margin:0 0 10px}
+    label{display:block;margin:10px 0;font-size:14px}
+    input,select,button{font:inherit}
+    input,select{width:100%;padding:12px;border:1px solid var(--border);border-radius:12px;background:transparent;color:var(--text)}
+    input:focus,select:focus{outline:2px solid rgba(20,184,166,.35);outline-offset:2px}
+    button{background:var(--primary);color:#002824;border:none;border-radius:12px;padding:12px 14px;font-weight:800;cursor:pointer}
+    button.ghost{background:transparent;color:var(--primary);border:1px solid var(--primary)}
+    button.danger{background:var(--danger);color:#fff}
+    .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px}
+    .row.wrap{flex-wrap:wrap}
+    .muted{color:var(--muted)}
+    .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+    .grid2{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+    @media (max-width:860px){.grid3{grid-template-columns:repeat(2,1fr)}}
+    .ring-card{display:flex;gap:12px;align-items:center}
+    .ring{--p:0;width:72px;height:72px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--primary) calc(var(--p)*1%), var(--ring-empty) 0)}
+    .ring.big{width:120px;height:120px;margin:0 auto 10px}
+    .ring-center{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:var(--surface);border:1px solid var(--border);font-size:20px}
+    .ring-title{font-weight:900}
+    .canvas-wrap{border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--surface)}
+    .offline{position:fixed;top:calc(var(--top-h) + var(--safe-top) + 6px);right:10px;background:#fff3cd;color:#7c5600;border:1px solid #facc15;padding:6px 10px;border-radius:999px;font-size:12px;display:none;z-index:25}
+    .offline.show{display:block}
+    .chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);padding:8px 10px;border-radius:20px;background:var(--surface);cursor:pointer;margin:4px 6px 0 0}
+    .chip input{accent-color:var(--primary)}
+    .mini-card{border:1px solid var(--border);border-radius:12px;padding:10px;margin:10px 0;background:var(--surface)}
+    .mini-card h4{margin:0 0 6px}
+    .sep{height:1px;background:var(--border);margin:10px 0}
+    .badge{display:inline-block;padding:4px 10px;border-radius:999px;background:rgba(148,163,184,.2);font-size:12px}
+  </style>
+</head>
+<body>
+  <header class="appbar">
+    <div class="brand"><span>💚</span><strong>Health Buddy</strong></div>
+    <div class="row">
+      <button id="btnShare" class="icon-btn" title="Family Share PDF">📤</button>
+      <button id="btnTheme" class="icon-btn" title="Theme">🌓</button>
+    </div>
+  </header>
+
+  <div id="offline" class="offline">Offline</div>
+
+  <main class="content">
+    <!-- HOME -->
+    <section id="home" class="page active">
+      <div class="grid3">
+        <div class="card ring-card">
+          <div class="ring" id="ringWaterHome" style="--p:0"><div class="ring-center">💧</div></div>
+          <div>
+            <div class="ring-title">Water</div>
+            <div><strong id="homeWaterGlasses">0</strong> / <span id="homeWaterGoal">10</span> glasses</div>
+            <div class="row"><button class="ghost" data-nav="track">+1 Glass</button></div>
+          </div>
+        </div>
+        <div class="card ring-card">
+          <div class="ring" id="ringWorkoutHome" style="--p:0"><div class="ring-center">🏋️</div></div>
+          <div>
+            <div class="ring-title">Workout</div>
+            <div><strong id="homeWorkoutMin">0</strong> min • <span id="homeWorkoutCal">0</span> kcal</div>
+            <div class="row"><button class="ghost" data-nav="track">Start</button></div>
+          </div>
+        </div>
+        <div class="card ring-card">
+          <div class="ring" id="ringSleepHome" style="--p:0"><div class="ring-center">😴</div></div>
+          <div>
+            <div class="ring-title">Sleep</div>
+            <div><strong id="homeSleepHrs">0</strong> h (last / live)</div>
+            <div class="row"><button class="ghost" data-nav="track">Open</button></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Quick actions</h3>
+        <div class="row">
+          <button class="ghost" data-nav="log">BMI</button>
+          <button class="ghost" data-nav="log">BP</button>
+          <button class="ghost" data-nav="log">Sugar</button>
+          <button class="ghost" data-nav="symptoms">Symptoms</button>
+          <button class="ghost" data-nav="trends">Trends</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Insights</h3>
+        <div id="insights" class="muted"></div>
+      </div>
+
+      <div class="card">
+        <h3>Tip of the day</h3>
+        <p id="tipText"></p>
+        <button id="btnNextTip" class="ghost">Another tip</button>
+      </div>
+
+      <div class="card">
+        <h3>Family Share</h3>
+        <p class="muted">Generate and share your health summary PDF.</p>
+        <button id="btnShare2">Generate & Share</button>
+      </div>
+    </section>
+
+    <!-- LOG (BMI, BP, Sugar) -->
+    <section id="log" class="page">
+      <div class="card">
+        <h3>📏 BMI</h3>
+        <div class="grid2">
+          <label>Height (cm)<input id="bmiH" type="number" placeholder="170" min="80" max="250"></label>
+          <label>Weight (kg)<input id="bmiW" type="number" placeholder="65.5" min="20" max="300" step="0.1"></label>
+        </div>
+        <button id="btnBMI">Calculate</button>
+        <div id="bmiOut" class="muted" style="margin-top:8px"></div>
+      </div>
+
+      <div class="card">
+        <h3>🩸 Blood Pressure</h3>
+        <div class="grid2">
+          <label>Systolic<input id="bpSys" type="number" placeholder="120"></label>
+          <label>Diastolic<input id="bpDia" type="number" placeholder="80"></label>
+        </div>
+        <button id="btnBP">Check & Save</button>
+        <div id="bpOut" class="muted" style="margin-top:8px"></div>
+        <div class="muted" style="font-size:12px;margin-top:6px">
+          Normal &lt;120/80, Elevated 120–129/&lt;80, Stage1 130–139 or 80–89, Stage2 ≥140 or ≥90, Crisis ≥180/120.
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>🍬 Blood Sugar</h3>
+        <div class="grid2">
+          <label>Value (mg/dL)<input id="sugarVal" type="number" placeholder="95"></label>
+          <label>Context
+            <select id="sugarCtx">
+              <option value="fasting">Fasting</option>
+              <option value="pp">Post-Meal (2h)</option>
+              <option value="random">Random</option>
+            </select>
+          </label>
+        </div>
+        <button id="btnSugar">Check & Save</button>
+        <div id="sugarOut" class="muted" style="margin-top:8px"></div>
+        <div class="muted" style="font-size:12px;margin-top:6px">
+          Fasting: &lt;100 normal, 100–125 prediabetes, ≥126 diabetes; PP: &lt;140 normal, 140–199 prediabetes, ≥200 diabetes.
+        </div>
+      </div>
+    </section>
+
+    <!-- TRACK (Water, Workout, Sleep) -->
+    <section id="track" class="page">
+      <div class="card">
+        <h3>💧 Water</h3>
+        <div class="ring big" id="ringWater" style="--p:0"><div class="ring-center">💧</div></div>
+        <div class="grid2">
+          <label>Daily goal (glasses)<input id="waterGoal" type="number" value="10"></label>
+          <label>Today (glasses)<input id="waterToday" type="number" value="0" readonly></label>
+        </div>
+        <div class="row">
+          <button id="btnAddGlass">+1 Glass</button>
+          <button class="ghost" data-nav="trends">View trend</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>🏋️ Workout</h3>
+        <div class="ring big" id="ringWorkout" style="--p:0"><div class="ring-center">🏋️</div></div>
+        <div class="grid2">
+          <label>Daily goal (minutes)<input id="workoutGoal" type="number" value="30"></label>
+          <label>Today
+            <input id="workoutToday" type="text" value="0 min • 0 kcal" readonly>
+          </label>
+        </div>
+        <label>Exercise
+          <select id="workoutExercise"></select>
+        </label>
+        <div class="grid2">
+          <label>Target reps<input id="workoutReps" type="number" value="10" min="1"></label>
+          <label>Weight (kg, for calories)<input id="workoutWeight" type="number" placeholder="Auto from BMI" min="20" max="300"></label>
+        </div>
+        <div class="card" style="margin:10px 0;background:var(--bg);border-style:dashed">
+          <div class="muted" style="font-size:12px;margin-bottom:4px">Current session</div>
+          <div style="font-size:24px;font-weight:800" id="workoutTimerDisplay">00:00</div>
+          <div class="muted" id="workoutCalDisplay">0 kcal</div>
+        </div>
+        <div class="row">
+          <button id="btnWorkoutStart">Start</button>
+          <button id="btnWorkoutStop" class="ghost">Finish</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>😴 Sleep</h3>
+        <div class="badge" id="sleepState">Not sleeping</div>
+        <div class="row">
+          <button id="btnSleepStart">Start</button>
+          <button id="btnSleepStop" class="danger">Stop</button>
+        </div>
+        <div id="sleepOut" class="muted" style="margin-top:8px"></div>
+      </div>
+
+      <div class="card">
+        <h3>📜 Workout History</h3>
+        <div id="workoutHistoryList" class="muted" style="font-size:13px"></div>
+      </div>
+    </section>
+
+    <!-- SYMPTOM CHECKER -->
+    <section id="symptoms" class="page">
+      <div class="card">
+        <h3>🩺 Symptom Checker (North India)</h3>
+        <label>Search symptoms
+          <input id="symSearch" placeholder="e.g., fever, cough, cold" />
+        </label>
+        <div id="symChips" class="row wrap"></div>
+
+        <div id="tempRow" class="grid2" style="display:none">
+          <label>Temperature <input id="symTemp" type="number" placeholder="e.g., 38.5" /></label>
+          <label>Unit
+            <select id="symTempUnit">
+              <option value="C">°C</option>
+              <option value="F">°F</option>
+            </select>
+          </label>
+        </div>
+
+        <div id="coughTypeRow" style="display:none">
+          <label>Cough type
+            <select id="coughType">
+              <option value="dry">Dry (khushk)</option>
+              <option value="wet">Wet/Phlegm (balgam)</option>
+            </select>
+          </label>
+        </div>
+
+        <label>Duration (days) <input id="symDuration" type="number" value="1" min="0" /></label>
+        <button id="symAnalyze">Analyze</button>
+
+        <div id="symResult" style="margin-top:10px"></div>
+        <div id="symAdvice" class="muted" style="margin-top:8px;font-size:12px"></div>
+      </div>
+    </section>
+
+    <!-- TRENDS -->
+    <section id="trends" class="page">
+      <div class="card">
+        <h3>📈 Trends (last 14 days)</h3>
+        <div class="row">
+          <label><input type="checkbox" id="tWater" checked> Water</label>
+          <label><input type="checkbox" id="tWorkout" checked> Workout (min)</label>
+          <label><input type="checkbox" id="tSleep"> Sleep (hrs)</label>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="trendCanvas" width="1000" height="320"></canvas>
+        </div>
+        <div class="row"><button id="btnRedraw" class="ghost">Redraw</button></div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="bnav">
+    <button data-nav="home" class="active">🏠<span>Home</span></button>
+    <button data-nav="log">📝<span>Log</span></button>
+    <button data-nav="track">🎯<span>Track</span></button>
+    <button data-nav="symptoms">🩺<span>Symptoms</span></button>
+    <button id="btnTheme2">🌓<span>Theme</span></button>
+  </nav>
+
+  <script>
+    // ===== Utils / Store =====
+    const $=(s,ctx=document)=>ctx.querySelector(s);
+    const $$=(s,ctx=document)=>Array.from(ctx.querySelectorAll(s));
+    const jget=(k,d=null)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+    const jset=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+    const jdel=(k)=>localStorage.removeItem(k);
+    const today=()=>new Date().toISOString().slice(0,10);
+    const onlyDate=(ts)=>new Date(ts).toISOString().slice(0,10);
+
+    const defaults={ waterGoal:10, workoutGoalMin:30, theme:null, lastDate: today() };
+
+    // ===== Workout Library (simple) =====
+    const EXERCISES = [
+      { id:"push_ups", name:"Push-ups", met:8.0, defaultReps:10 },
+      { id:"squats", name:"Squats", met:5.0, defaultReps:15 },
+      { id:"lunges", name:"Lunges", met:4.5, defaultReps:12 },
+      { id:"plank", name:"Plank", met:3.0, defaultReps:1 },          // reps = 1 hold
+      { id:"jumping_jacks", name:"Jumping Jacks", met:8.0, defaultReps:25 },
+      { id:"mountain_climbers", name:"Mountain Climbers", met:8.0, defaultReps:20 },
+      { id:"crunches", name:"Crunches", met:4.0, defaultReps:15 },
+      { id:"burpees", name:"Burpees", met:8.5, defaultReps:8 },
+      { id:"high_knees", name:"High Knees", met:8.0, defaultReps:30 },
+      { id:"russian_twist", name:"Russian Twist", met:4.0, defaultReps:20 }
+    ];
+
+    function formatTime(sec){
+      sec = Math.max(0, sec|0);
+      const h = Math.floor(sec/3600);
+      const m = Math.floor((sec%3600)/60);
+      const s = sec%60;
+      const mm = String(m).padStart(2,'0');
+      const ss = String(s).padStart(2,'0');
+      return h>0 ? `${String(h).padStart(2,'0')}:${mm}:${ss}` : `${mm}:${ss}`;
+    }
+
+    // ===== Theme =====
+    function currentTheme(){
+      let t = jget('settings',defaults).theme;
+      if(!t){
+        t = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+        const s=jget('settings',defaults); s.theme=t; jset('settings',s);
+      }
+      return t;
+    }
+    function applyTheme(){
+      const t=currentTheme();
+      document.documentElement.setAttribute('data-theme', t);
+      $('#themeColorMeta').setAttribute('content', t==='dark' ? '#0f1a21' : '#14b8a6');
+    }
+    function toggleTheme(){
+      const s=jget('settings',defaults);
+      s.theme = currentTheme()==='dark'?'light':'light'==='light'?'dark':'light';
+      // above line safe but simplify:
+      s.theme = currentTheme()==='dark'?'light':'dark';
+      jset('settings',s);
+      applyTheme();
+      if($('#trends').classList.contains('active')) drawTrends();
+    }
+    $('#btnTheme').onclick=toggleTheme; $('#btnTheme2').onclick=toggleTheme;
+
+    // ===== Navigation =====
+    function showPage(id){
+      $$('.page').forEach(p=>p.classList.toggle('active', p.id===id));
+      $$('.bnav button').forEach(b=>b.classList.toggle('active', b.getAttribute('data-nav')===id));
+      if(id==='home') refreshHome();
+      if(id==='track'){ refreshWaterUI(); refreshWorkoutUI(); refreshSleepUI(); renderWorkoutHistory(); }
+      if(id==='trends') drawTrends();
+      if(id==='symptoms'){ renderSymChips(); updateSymFields(); }
+    }
+    document.addEventListener('click',(e)=>{ const btn=e.target.closest('[data-nav]'); if(btn) showPage(btn.getAttribute('data-nav')); });
+
+    // Prevent bounce
+    let lastY=0; document.addEventListener('touchmove',(e)=>{
+      const sc=e.target.closest('.page'); if(!sc) return;
+      const y=e.touches[0].clientY;
+      const atTop=sc.scrollTop<=0 && y>lastY;
+      const atBot=sc.scrollHeight-sc.scrollTop===sc.clientHeight && y<lastY;
+      if(atTop||atBot) e.preventDefault(); lastY=y;
+    }, {passive:false});
+
+    // ===== Rollover =====
+    function ensureDayRollover(){
+      const s=jget('settings',defaults);
+      if(s.lastDate !== today()){ s.lastDate=today(); jset('settings',s); refreshHome(); }
+      // also keep sleep UI relatively fresh
+      refreshSleepUI();
+    }
+    setInterval(ensureDayRollover, 30*1000);
+    document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) ensureDayRollover(); });
+
+    // ===== Tips =====
+    const TIPS=['Drink water at regular intervals.','Walk 10 minutes after meals.','Cut down salty snacks (BP).','Aim for 7–9 hrs sleep.','Add fruits/veggies.','Do 5-min deep breathing.'];
+    function tipOfDay(){ const d=new Date(); return TIPS[(d.getDate()+d.getMonth()*3)%TIPS.length]; }
+    function refreshTip(){ $('#tipText').textContent=tipOfDay(); }
+    $('#btnNextTip').onclick=()=>{ const others=TIPS.filter(t=>t!==$('#tipText').textContent); $('#tipText').textContent=others[Math.floor(Math.random()*others.length)] };
+
+    // ===== BMI =====
+    function calcBMI(h,w){ if(!h||!w) return null; const bmi=+(w/Math.pow(h/100,2)).toFixed(1); const cat=bmi<18.5?'Underweight':bmi<25?'Normal':bmi<30?'Overweight':'Obese'; return {bmi,cat}; }
+    $('#btnBMI').onclick=()=>{
+      const h=+$('#bmiH').value, w=+$('#bmiW').value, out=$('#bmiOut');
+      const r=calcBMI(h,w); if(!r){ out.textContent='Enter height & weight'; return; }
+      out.textContent=`BMI: ${r.bmi} (${r.cat})`;
+      const prof=jget('profile',{}); jset('profile',{...prof,h,w});
+      const wl=jget('weightLog',[]); wl.push({ts:Date.now(),kg:w}); jset('weightLog',wl);
+    };
+
+    // ===== BP =====
+    function validateBP(s,d){
+      if(!Number.isFinite(s)||!Number.isFinite(d)) return false;
+      if(s<60 || s>250 || d<40 || d>150) return false;
+      if(d>=s) return false;
+      if((s-d)<10) return false;
+      return true;
+    }
+    function bpCategory(s,d){
+      if(s<90 || d<60) return {cat:'Low BP (Hypotension)', tip:'If dizzy, hydrate, rest; consult if persistent.'};
+      if(s>180 || d>120) return {cat:'Hypertensive Crisis', tip:'Seek urgent medical help.'};
+      if(s>=140 || d>=90)  return {cat:'Hypertension Stage 2', tip:'Consult doctor; regular monitoring.'};
+      if((s>=130 && s<=139) || (d>=80 && d<=89)) return {cat:'Hypertension Stage 1', tip:'Lifestyle changes + consult.'};
+      if(s>=120 && s<=129 && d<80) return {cat:'Elevated', tip:'Reduce salt, stress; recheck.'};
+      if(s<120 && d<80) return {cat:'Normal', tip:'Good. Keep it up.'};
+      return {cat:'Recheck', tip:'Measure again after 1–2 minutes.'};
+    }
+    $('#btnBP').onclick=()=>{
+      const s=+$('#bpSys').value, d=+$('#bpDia').value, out=$('#bpOut');
+      if(!validateBP(s,d)){ out.textContent='Invalid reading. Please re-enter correct values.'; return; }
+      const res=bpCategory(s,d);
+      out.textContent=`${res.cat} – ${res.tip}`;
+      const log=jget('bpLog',[]); log.push({s,d,ts:Date.now()}); jset('bpLog',log);
+      refreshInsights();
+    };
+
+    // ===== Sugar =====
+    function sugarMessage(v,ctx){
+      if(v<20 || v>600) return 'Value looks incorrect. Recheck your device.';
+      if(ctx==='fasting'){
+        if(v<70) return 'Low (hypoglycemia) – quick carbs and recheck.';
+        if(v<=99) return 'Normal fasting.';
+        if(v<=125) return 'Prediabetes – diet/exercise & monitor.';
+        return 'Diabetes range – consult your doctor.';
+      } else if(ctx==='pp'){
+        if(v<140) return 'Normal post-meal.';
+        if(v<=199) return 'Prediabetes – watch carbs & activity.';
+        return 'Diabetes range – consult your doctor.';
+      } else {
+        if(v<70) return 'Low – quick carbs & recheck.';
+        if(v<140) return 'Normal.';
+        if(v<=199) return 'Borderline high – monitor.';
+        return 'High – if symptoms, seek care.';
+      }
+    }
+    $('#btnSugar').onclick=()=>{
+      const v=+$('#sugarVal').value, ctx=$('#sugarCtx').value, out=$('#sugarOut');
+      if(!v){ out.textContent='Enter sugar value'; return; }
+      out.textContent = sugarMessage(v,ctx);
+      const log=jget('sugarLog',[]); log.push({val:v,ctx,ts:Date.now()}); jset('sugarLog',log);
+      refreshInsights();
+    };
+
+    // ===== Water (glasses) =====
+    function waterGet(){ return jget('waterLog',{})[today()]?.glasses || 0; }
+    function waterSet(gl){ const log=jget('waterLog',{}); log[today()]={glasses:gl}; jset('waterLog',log); }
+    function refreshWaterUI(){
+      const set=jget('settings',defaults);
+      const goal= +($('#waterGoal')?.value || set.waterGoal || 10);
+      if($('#waterGoal')) $('#waterGoal').value = goal;
+      const gl=waterGet();
+      if($('#waterToday')) $('#waterToday').value = gl;
+      $('#homeWaterGlasses').textContent = gl;
+      $('#homeWaterGoal').textContent = goal;
+      const pct=Math.min(100, goal?Math.round(gl/goal*100):0);
+      if($('#ringWater')) $('#ringWater').style.setProperty('--p', pct);
+      if($('#ringWaterHome')) $('#ringWaterHome').style.setProperty('--p', pct);
+    }
+    $('#btnAddGlass').onclick=()=>{ waterSet(waterGet()+1); refreshWaterUI(); refreshHome(); };
+    $('#waterGoal').oninput=()=>{ const s=jget('settings',defaults); s.waterGoal=+$('#waterGoal').value||10; jset('settings',s); refreshWaterUI(); refreshHome(); };
+
+    // ===== Workout (timer + history) =====
+    function workoutGetDay(date=today()){
+      const log=jget('workoutLog',{});
+      return log[date] || {sec:0, cal:0};
+    }
+    function workoutUpdateDay(date, addSec, addCal){
+      const log=jget('workoutLog',{});
+      const prev=log[date] || {sec:0, cal:0};
+      log[date]={sec: prev.sec + addSec, cal: prev.cal + addCal};
+      jset('workoutLog',log);
+    }
+    function workoutAddSession(exerciseId,name,durationSec,calories,repsTarget){
+      const date=today();
+      const sessions=jget('workoutSessions',[]);
+      sessions.push({ts:Date.now(), date, exerciseId, name, durationSec, calories, repsTarget});
+      jset('workoutSessions',sessions);
+      workoutUpdateDay(date,durationSec,calories);
+    }
+
+    let workoutTimerId=null;
+    let workoutSession=null;
+
+    function refreshWorkoutUI(){
+      const set=jget('settings',defaults);
+      const goalMin = +($('#workoutGoal')?.value || set.workoutGoalMin || defaults.workoutGoalMin);
+      if($('#workoutGoal')) $('#workoutGoal').value = goalMin;
+      const day=workoutGetDay();
+      const minToday = Math.round(day.sec/60);
+      const calToday = Math.round(day.cal);
+      if($('#workoutToday')) $('#workoutToday').value = `${minToday} min • ${calToday} kcal`;
+      if($('#homeWorkoutMin')) $('#homeWorkoutMin').textContent = minToday;
+      if($('#homeWorkoutCal')) $('#homeWorkoutCal').textContent = calToday;
+      const pct=Math.min(100, goalMin?Math.round(minToday/goalMin*100):0);
+      if($('#ringWorkout')) $('#ringWorkout').style.setProperty('--p', pct);
+      if($('#ringWorkoutHome')) $('#ringWorkoutHome').style.setProperty('--p', pct);
+    }
+
+    function updateWorkoutTimerDisplay(){
+      if(!workoutSession){
+        $('#workoutTimerDisplay').textContent='00:00';
+        $('#workoutCalDisplay').textContent='0 kcal';
+        return;
+      }
+      const sec = workoutSession.elapsedSec;
+      $('#workoutTimerDisplay').textContent = formatTime(sec);
+      const hours = sec/3600;
+      const cal = workoutSession.met * workoutSession.intensityFactor * workoutSession.weight * hours;
+      workoutSession.calories = cal;
+      $('#workoutCalDisplay').textContent = `${cal.toFixed(1)} kcal`;
+    }
+
+    function startWorkoutSession(){
+      if(workoutSession && workoutSession.running) return;
+      const sel = $('#workoutExercise');
+      if(!sel) return;
+      const exId = sel.value;
+      const ex = EXERCISES.find(e=>e.id===exId) || EXERCISES[0];
+      if(!ex) return;
+      let repsTarget = parseInt($('#workoutReps').value)||ex.defaultReps||10;
+      if(repsTarget<=0) repsTarget = ex.defaultReps||10;
+      $('#workoutReps').value = repsTarget;
+
+      const prof=jget('profile',{});
+      let weight = parseFloat($('#workoutWeight').value);
+      if(!weight && prof.w) weight = prof.w;
+      if(!weight) weight = 60;
+      $('#workoutWeight').value = weight;
+
+      const intensityFactor = repsTarget / (ex.defaultReps || repsTarget);
+
+      workoutSession = {
+        exerciseId: ex.id,
+        name: ex.name,
+        met: ex.met,
+        repsTarget,
+        intensityFactor,
+        weight,
+        startTs: Date.now(),
+        elapsedSec: 0,
+        running: true
+      };
+      updateWorkoutTimerDisplay();
+      if(workoutTimerId) clearInterval(workoutTimerId);
+      workoutTimerId = setInterval(()=>{
+        if(!workoutSession || !workoutSession.running) return;
+        workoutSession.elapsedSec = Math.floor((Date.now()-workoutSession.startTs)/1000);
+        updateWorkoutTimerDisplay();
+      },1000);
+    }
+
+    function finishWorkoutSession(){
+      if(!workoutSession) return;
+      workoutSession.elapsedSec = Math.floor((Date.now()-workoutSession.startTs)/1000);
+      updateWorkoutTimerDisplay();
+      const sec = workoutSession.elapsedSec;
+      const cal = workoutSession.calories || 0;
+      workoutAddSession(workoutSession.exerciseId, workoutSession.name, sec, cal, workoutSession.repsTarget);
+      if(workoutTimerId) clearInterval(workoutTimerId);
+      workoutTimerId=null;
+      workoutSession=null;
+      updateWorkoutTimerDisplay();
+      refreshWorkoutUI();
+      renderWorkoutHistory();
+    }
+
+    $('#btnWorkoutStart').onclick = startWorkoutSession;
+    $('#btnWorkoutStop').onclick = finishWorkoutSession;
+
+    function initWorkoutUI(){
+      const sel=$('#workoutExercise');
+      if(!sel) return;
+      sel.innerHTML='';
+      EXERCISES.forEach(ex=>{
+        const opt=document.createElement('option');
+        opt.value=ex.id;
+        opt.textContent=`${ex.name} (${ex.defaultReps} reps)`;
+        sel.appendChild(opt);
+      });
+      const first=EXERCISES[0];
+      if(first){
+        sel.value=first.id;
+        $('#workoutReps').value=first.defaultReps;
+      }
+      // weight auto from profile
+      const prof=jget('profile',{});
+      if(prof.w && $('#workoutWeight')) $('#workoutWeight').value = prof.w;
+    }
+
+    $('#workoutExercise').addEventListener('change', ()=>{
+      const ex = EXERCISES.find(e=>e.id===$('#workoutExercise').value);
+      if(ex && $('#workoutReps')) $('#workoutReps').value = ex.defaultReps||10;
+    });
+
+    $('#workoutGoal').oninput=()=>{
+      const s=jget('settings',defaults);
+      s.workoutGoalMin = +$('#workoutGoal').value || defaults.workoutGoalMin;
+      jset('settings',s);
+      refreshWorkoutUI(); refreshHome();
+    };
+
+    function renderWorkoutHistory(){
+      const box=$('#workoutHistoryList');
+      if(!box) return;
+      const sessions=jget('workoutSessions',[]).slice().reverse();
+      if(!sessions.length){ box.textContent='No workouts yet.'; return; }
+      let html=''; let count=0;
+      for(const s of sessions){
+        if(count>=10) break;
+        const dateLabel = (s.date===today()) ? 'Today' : s.date;
+        const min = Math.round(s.durationSec/60);
+        const durStr = min>0 ? `${min} min` : `${s.durationSec}s`;
+        const cal = Math.round(s.calories||0);
+        html += `<div>${s.name} – ${durStr} – ${cal} kcal – <span class="muted">${dateLabel}</span></div>`;
+        count++;
+      }
+      box.innerHTML=html;
+    }
+
+    // ===== Sleep =====
+    function refreshSleepUI(){
+      const start=jget('sleepStart',null);
+      if(start){
+        const minsNow = Math.round((Date.now()-start)/60000);
+        const hrsNow = (minsNow/60).toFixed(1);
+        $('#sleepState').textContent = `Sleeping... (${hrsNow} h running)`;
+      } else {
+        $('#sleepState').textContent = 'Not sleeping';
+      }
+      const last = jget('sleepLog',[]).slice(-1)[0];
+      let hrs;
+      if(start){
+        hrs = (Date.now()-start)/3600000;
+      } else {
+        hrs = last ? (last.durationMin/60) : 0;
+      }
+      $('#homeSleepHrs').textContent = (hrs||0).toFixed(1);
+      const pct=Math.min(100, Math.round((hrs/8)*100));
+      if($('#ringSleepHome')) $('#ringSleepHome').style.setProperty('--p', pct);
+    }
+    $('#btnSleepStart').onclick=()=>{ if(jget('sleepStart',null)) return; jset('sleepStart',Date.now()); $('#sleepOut').textContent='Sleep started. Good night!'; refreshSleepUI(); };
+    $('#btnSleepStop').onclick=()=>{
+      const start=jget('sleepStart',null); if(!start) return;
+      const end=Date.now(); const mins=Math.round((end-start)/60000); const hrs=(mins/60).toFixed(1);
+      const log=jget('sleepLog',[]); log.push({start,end,durationMin:mins}); jset('sleepLog',log); jdel('sleepStart');
+      $('#sleepOut').textContent=`You slept ${hrs} hours.`; refreshSleepUI(); refreshHome();
+    };
+
+    // ===== Symptom Checker =====
+    const SYMPTOMS = [
+      {id:'fever', label:'Fever'},
+      {id:'cold', label:'Cold/Nasal congestion'},
+      {id:'runny', label:'Runny nose/Allergy'},
+      {id:'cough', label:'Cough'},
+      {id:'sore', label:'Sore throat'},
+      {id:'headache', label:'Headache'},
+      {id:'bodyache', label:'Body ache'},
+      {id:'diarrhea', label:'Diarrhea'},
+      {id:'nausea', label:'Nausea/Vomiting'},
+      {id:'rash', label:'Rash/Itching'},
+      {id:'breath', label:'Breathlessness'}
+    ];
+    function renderSymChips(filter=''){
+      const keep=new Set($$('input[name="sym"]:checked').map(x=>x.value));
+      const box = $('#symChips'); box.innerHTML='';
+      const q=(filter||'').toLowerCase().trim();
+      SYMPTOMS.filter(s=>!q || s.label.toLowerCase().includes(q) || s.id.includes(q))
+        .forEach(s=>{
+          const lab=document.createElement('label'); lab.className='chip';
+          lab.innerHTML=`<input type="checkbox" name="sym" value="${s.id}" ${keep.has(s.id)?'checked':''}> ${s.label}`;
+          box.appendChild(lab);
+        });
+    }
+    $('#symSearch').addEventListener('input', (e)=>{ renderSymChips(e.target.value); updateSymFields(); });
+    $('#symChips').addEventListener('change', updateSymFields);
+
+    function updateSymFields(){
+      const sel = $$('input[name="sym"]:checked').map(x=>x.value);
+      $('#tempRow').style.display = sel.includes('fever') ? 'grid' : 'none';
+      $('#coughTypeRow').style.display = sel.includes('cough') ? 'block' : 'none';
+    }
+
+    // Knowledge base (OTC examples, India). No doses; follow pack label and pharmacist advice.
+    const SYM_DB = {
+      fever: {
+        home: ['Rest & hydration (nimbu pani, soups)', 'Sponge bath with lukewarm water', 'Light, easily digestible food'],
+        generic: ['Paracetamol'],
+        brands: ['Dolo 650', 'Crocin Advance', 'Calpol'],
+        caution: 'Avoid NSAIDs (like ibuprofen) in undiagnosed fever; follow pack label.',
+        consult: ({tempC, days}) => (tempC>=39.4) || (days>=3)
+      },
+      cold: {
+        home: ['Steam inhalation 2–3 times/day', 'Warm saline gargles', 'Warm fluids (kaadha, ginger tea)'],
+        generic: ['Saline nasal spray', 'Short-term nasal decongestant spray (adult)'],
+        brands: ['Nasoclear (saline)', 'Otrivin Saline', 'Nasivion (oxy)'],
+        caution: 'Decongestant sprays max 3 days; avoid in uncontrolled BP—ask pharmacist.',
+        consult: ({days}) => days>=7
+      },
+      runny: {
+        home: ['Steam inhalation', 'Keep room dust-free', 'Warm fluids'],
+        generic: ['Cetirizine or Levocetirizine'],
+        brands: ['Cetzine', 'Alerid', 'Levocet'],
+        caution: 'May cause drowsiness—avoid driving.',
+        consult: ({days}) => days>=7
+      },
+      cough: {
+        home: ['Warm water/honey-ginger (not for children <1 yr)', 'Steam inhalation', 'Avoid cold drinks & smoke'],
+        genericDry: ['Dextromethorphan (dry cough)'],
+        brandsDry: ['Benadryl Dry Cough', 'Ascoril-D', 'Torex-D'],
+        genericWet: ['Guaifenesin + Ambroxol (wet cough)'],
+        brandsWet: ['Ascoril', 'Ambrodil', 'Benadryl Expectorant'],
+        caution: 'If chest pain, bloody sputum, or breathlessness—seek care.',
+        consult: ({days, selected}) => days>=3 || selected.includes('breath')
+      },
+      sore: {
+        home: ['Warm saline gargles', 'Honey + warm water/tea', 'Voice rest'],
+        generic: ['Throat lozenges (antiseptic/menthol)', 'Paracetamol for pain'],
+        brands: ['Strepsils', 'Cofsils', 'Vicks Cough Drops'],
+        caution: 'Avoid honey in children <1 year.',
+        consult: ({days}) => days>=5
+      },
+      headache: {
+        home: ['Hydration, rest', 'Reduce screen brightness', 'Cold/warm compress'],
+        generic: ['Paracetamol'],
+        brands: ['Dolo 650', 'Crocin Advance', 'Calpol'],
+        caution: 'If “worst headache”, after head injury, or with neck stiffness—seek urgent care.',
+        consult: ({days}) => days>=3
+      },
+      bodyache: {
+        home: ['Rest, warm bath', 'Gentle stretching', 'Hydration'],
+        generic: ['Paracetamol'],
+        brands: ['Dolo 650', 'Crocin Advance', 'Calpol'],
+        caution: 'Persistent or severe pain—consult.',
+        consult: ({days}) => days>=3
+      },
+      diarrhea: {
+        home: ['ORS sips frequently', 'Light food (khichdi, curd rice)', 'Avoid street/greasy foods'],
+        generic: ['Oral Rehydration Salts (ORS)'],
+        brands: ['Electral', 'WHO ORS (any brand)', 'Pedialyte'],
+        caution: 'Blood in stool, high fever, or dehydration—seek care.',
+        consult: ({days}) => days>=2
+      },
+      nausea: {
+        home: ['Small frequent sips of ORS', 'Ginger tea', 'Rest'],
+        generic: ['ORS (rehydration)'],
+        brands: ['Electral', 'WHO ORS', 'Pedialyte'],
+        caution: 'Persistent vomiting or inability to keep fluids—seek care.',
+        consult: ({days}) => days>=1
+      },
+      rash: {
+        home: ['Cool compress', 'Fragrance-free moisturizer', 'Avoid scratching'],
+        generic: ['Calamine lotion', 'Cetirizine for itch'],
+        brands: ['Caladryl', 'Suthol', 'Cetzine'],
+        caution: 'Rapidly spreading rash, pain, or fever—seek care.',
+        consult: ({days}) => days>=3
+      },
+      breath: {
+        home: ['Sit upright, calm breathing', 'Seek help if worsening'],
+        generic: [],
+        brands: [],
+        caution: 'Breathlessness is a red flag.',
+        consult: () => true
+      }
+    };
+
+    function analyzeAndRender(){
+      const selected = $$('input[name="sym"]:checked').map(x=>x.value);
+      const days = Math.max(0, parseInt($('#symDuration').value||'0'));
+      const coughType = ($('#coughType')?.value)||'dry';
+      let tempC = NaN;
+      if (selected.includes('fever')) {
+        const t = parseFloat($('#symTemp').value);
+        const unit = $('#symTempUnit').value;
+        tempC = isNaN(t) ? NaN : (unit==='C'? t : (t-32)*5/9);
+      }
+      if(selected.length===0 && isNaN(tempC) && !days){
+        $('#symResult').innerHTML = '<div class="muted">Select at least one symptom (and temperature only if fever).</div>';
+        $('#symAdvice').textContent = '';
+        return;
+      }
+
+      let html='';
+      selected.forEach(id=>{
+        const db = SYM_DB[id];
+        if(!db) return;
+        const ctx = {days, tempC, coughType, selected};
+        let consult = false, generic=[], brands=[], home=db.home||[], caution=db.caution||'';
+        if(id==='fever'){
+          generic=db.generic; brands=db.brands; consult=db.consult(ctx);
+        } else if(id==='cough'){
+          if(coughType==='dry'){ generic=db.genericDry; brands=db.brandsDry; }
+          else { generic=db.genericWet; brands=db.brandsWet; }
+          consult=db.consult(ctx);
+        } else {
+          generic=db.generic||[]; brands=db.brands||[]; consult=db.consult?db.consult(ctx):false;
+        }
+
+        html += `<div class="mini-card">
+          <h4>${SYMPTOMS.find(s=>s.id===id)?.label || id}</h4>
+          ${home?.length? `<div><strong>Gharelu ilaaj:</strong><br>• ${home.join('<br>• ')}</div>`:''}
+          ${generic?.length? `<div class="sep"></div><div><strong>Generic (OTC):</strong> ${generic.join(', ')}</div>`:''}
+          ${brands?.length? `<div><strong>Popular brands (examples):</strong> ${brands.join(', ')}</div>`:''}
+          ${caution? `<div class="muted" style="font-size:12px;margin-top:6px">${caution}</div>`:''}
+          <div style="margin-top:6px"><strong>Consult doctor:</strong> ${consult? 'Yes' : 'Usually not (monitor)'}</div>
+        </div>`;
+      });
+
+      if (selected.includes('fever') && isNaN(tempC)) {
+        html = `<div class="mini-card"><div class="muted">Tip: Add temperature to get better guidance for fever.</div></div>` + html;
+      }
+
+      $('#symResult').innerHTML = html || '<div class="muted">No matching symptoms.</div>';
+      $('#symAdvice').innerHTML = 'Info only. Not a diagnosis. Follow pack label. If symptoms are severe, persistent, in children under 5, elderly, pregnant, or with long-term illnesses, consult a doctor/pharmacist.';
+      const log=jget('symptomLog',[]); log.push({ts:Date.now(), selected, tempC: isNaN(tempC)?null:+(+tempC).toFixed(1), days}); jset('symptomLog',log);
+    }
+
+    $('#symAnalyze').onclick = analyzeAndRender;
+
+    // ===== Trends (canvas) =====
+    function seriesLastNDays(key, n=14){
+      const labels=[], data=[];
+      const start=new Date(); start.setDate(start.getDate()-n+1);
+      for(let i=0;i<n;i++){
+        const d=new Date(start.getTime()); d.setDate(start.getDate()+i);
+        const k=d.toISOString().slice(0,10);
+        labels.push(k);
+        let val=0;
+        if(key==='water') val=jget('waterLog',{})[k]?.glasses||0;
+        if(key==='workout'){ const w=jget('workoutLog',{})[k]; val=w ? (w.sec/60) : 0; }
+        if(key==='sleep'){ const sl=jget('sleepLog',[]).filter(s=>onlyDate(s.end)===k).slice(-1)[0]; val=(sl?.durationMin||0)/60; }
+        data.push(val);
+      }
+      return {labels,data};
+    }
+    function drawTrends(){
+      const c=$('#trendCanvas'), ctx=c.getContext('2d');
+      const pad=40, W=c.width, H=c.height;
+      ctx.clearRect(0,0,W,H);
+      const want={ water:$('#tWater').checked, workout:$('#tWorkout').checked, sleep:$('#tSleep').checked };
+      const series=[];
+      const css=(k)=>getComputedStyle(document.documentElement).getPropertyValue(k).trim();
+      if(want.water) series.push({label:'Water (glasses)', color:css('--primary'), ...seriesLastNDays('water')});
+      if(want.workout) series.push({label:'Workout (min)', color:css('--accent'), ...seriesLastNDays('workout')});
+      if(want.sleep) series.push({label:'Sleep (hrs)', color:css('--primary-2'), ...seriesLastNDays('sleep')});
+      const labels = series[0]?.labels || seriesLastNDays('water').labels;
+      let maxY=10; series.forEach(s=>s.data.forEach(v=>{ if(v>maxY) maxY=v; })); if(maxY<=0) maxY=10;
+      ctx.strokeStyle=getComputedStyle(document.documentElement).getPropertyValue('--border'); ctx.lineWidth=1;
+      for(let i=0;i<=5;i++){ const y=pad+(H-pad*2)*(i/5); ctx.beginPath(); ctx.moveTo(pad,y); ctx.lineTo(W-pad,y); ctx.stroke();
+        const val=Math.round(maxY*(1-i/5)); ctx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--muted'); ctx.font='12px system-ui'; ctx.fillText(val.toString(), 6, y+4); }
+      ctx.strokeStyle='#98a2b3'; ctx.lineWidth=1.2; ctx.beginPath(); ctx.moveTo(pad,pad); ctx.lineTo(pad,H-pad); ctx.lineTo(W-pad,H-pad); ctx.stroke();
+      series.forEach(s=>{ ctx.strokeStyle=s.color; ctx.lineWidth=2; ctx.beginPath();
+        s.data.forEach((v,i)=>{ const x=pad+(W-pad*2)*(i/(labels.length-1||1)); const y=(H-pad)-(v/Math.max(1,maxY))*(H-pad*2); if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y); });
+        ctx.stroke();
+      });
+      ctx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--muted'); ctx.font='11px system-ui';
+      for(let i=0;i<labels.length;i+=Math.ceil(labels.length/7)){ const x=pad+(W-pad*2)*(i/(labels.length-1||1)); ctx.fillText(labels[i].slice(5), x-12, H-pad+16); }
+    }
+    $('#btnRedraw').onclick=drawTrends; ['tWater','tWorkout','tSleep'].forEach(id=>$('#'+id).addEventListener('change', drawTrends));
+
+    // ===== Insights =====
+    function avg(a){ return a.length? a.reduce((x,y)=>x+y,0)/a.length : 0; }
+    function lastNDays(key, n=7){
+      const res=[]; const start=new Date(); start.setDate(start.getDate()-n+1);
+      for(let i=0;i<n;i++){ const d=new Date(start.getTime()); d.setDate(start.getDate()+i); const k=d.toISOString().slice(0,10);
+        if(key==='water') res.push(jget('waterLog',{})[k]?.glasses||0);
+        if(key==='workout'){ const w=jget('workoutLog',{})[k]; res.push(w ? (w.sec/60) : 0); }
+        if(key==='sleep'){ const s=jget('sleepLog',[]).filter(x=>onlyDate(x.end)===k).slice(-1)[0]; res.push((s?.durationMin||0)/60); }
+      } return res;
+    }
+    function trendCompare(key){ const a7=lastNDays(key,7), b7=lastNDays(key,14).slice(0,7); const cur=avg(a7), prev=avg(b7); return {cur:+cur.toFixed(1), prev:+prev.toFixed(1), delta:+(cur-prev).toFixed(1)}; }
+    function refreshInsights(){
+      const w=trendCompare('water'), wk=trendCompare('workout'), sl=trendCompare('sleep');
+      const bpLog=jget('bpLog',[]); const lastBP=bpLog.slice(-1)[0];
+      const sgLog=jget('sugarLog',[]); const lastSG=sgLog.slice(-1)[0];
+      const msgs=[];
+      msgs.push(`Water avg: ${w.cur} vs ${w.prev} glasses (${w.delta>=0?'+':''}${w.delta}).`);
+      msgs.push(`Workout avg: ${wk.cur} min vs ${wk.prev} min (${wk.delta>=0?'+':''}${wk.delta}).`);
+      msgs.push(`Sleep avg: ${sl.cur}h vs ${sl.prev}h (${sl.delta>=0?'+':''}${sl.delta}).`);
+      if(lastBP){ const cat=bpCategory(lastBP.s,lastBP.d).cat; msgs.push(`Last BP ${lastBP.s}/${lastBP.d} (${cat}).`); }
+      if(lastSG){ msgs.push(`Last Sugar ${lastSG.val} (${lastSG.ctx}).`); }
+      $('#insights').textContent = msgs.join('  •  ');
+    }
+
+    // ===== PDF =====
+    async function generatePDF(){
+      const { jsPDF } = window.jspdf || {}; if(!jsPDF){ alert('PDF library not loaded'); return null; }
+      const doc=new jsPDF(); doc.setFontSize(16); doc.text('Health Summary',14,14);
+      let y=24;
+      const w=trendCompare('water'), wk=trendCompare('workout'), sl=trendCompare('sleep'); doc.setFontSize(12);
+      doc.text(`Water avg (7d): ${w.cur} glasses (prev ${w.prev})`,14,y); y+=6;
+      doc.text(`Workout avg (7d): ${wk.cur} min (prev ${wk.prev} min)`,14,y); y+=6;
+      doc.text(`Sleep avg (7d): ${sl.cur} h (prev ${sl.prev} h)`,14,y); y+=10;
+      const prof=jget('profile',{}); if(prof.h && prof.w){ const bmi=+(prof.w/Math.pow(prof.h/100,2)).toFixed(1); doc.text(`BMI: ${bmi} (H:${prof.h}cm W:${prof.w}kg)`,14,y); y+=8; }
+      const bp=jget('bpLog',[]); if(bp.length){ const last5=bp.slice(-5); doc.text('BP (last 5):',14,y); y+=6; last5.forEach(b=>{ doc.text(`${new Date(b.ts).toLocaleString()}: ${b.s}/${b.d} – ${bpCategory(b.s,b.d).cat}`,14,y); y+=6; }); y+=2; }
+      const sg=jget('sugarLog',[]); if(sg.length){ const last5=sg.slice(-5); doc.text('Sugar (last 5):',14,y); y+=6; last5.forEach(sv=>{ doc.text(`${new Date(sv.ts).toLocaleString()}: ${sv.val} mg/dL (${sv.ctx})`,14,y); y+=6; }); y+=2; }
+      const water=jget('waterLog',{}); const wdays=Object.keys(water).sort().slice(-10);
+      if(wdays.length){ doc.text('Water (last 10 days):',14,y); y+=6; wdays.forEach(d=>{ doc.text(`${d}: ${water[d].glasses} glasses`,14,y); y+=6; }); y+=2; }
+      const workout=jget('workoutLog',{}); const wdays2=Object.keys(workout).sort().slice(-10);
+      if(wdays2.length){ doc.text('Workout (last 10 days):',14,y); y+=6; wdays2.forEach(d=>{ const day=workout[d]; const min=Math.round(day.sec/60); const cal=Math.round(day.cal); doc.text(`${d}: ${min} min, ${cal} kcal`,14,y); y+=6; }); y+=2; }
+      try{ drawTrends(); const img=$('#trendCanvas').toDataURL('image/png',1.0); doc.addPage(); doc.text('Trends (14 days)',14,14); doc.addImage(img,'PNG',14,20,180,90);}catch{}
+      doc.addPage(); doc.setFontSize(10); doc.text('Disclaimer: This is general wellness info, not medical advice.',14,14);
+      return doc;
+    }
+    async function sharePDF(){
+      const doc=await generatePDF(); if(!doc) return;
+      const blob=doc.output('blob'); const file=new File([blob],'health_summary.pdf',{type:'application/pdf'});
+      if(navigator.canShare && navigator.canShare({files:[file]})){ try{ await navigator.share({files:[file], title:'Health Summary', text:'My health summary'}); }catch{} }
+      else { const a=document.createElement('a'); a.href=URL.createObjectURL(file); a.download=file.name; a.click(); }
+    }
+    $('#btnShare').onclick=sharePDF; $('#btnShare2').onclick=sharePDF;
+
+    // ===== Home =====
+    function refreshHome(){ refreshWaterUI(); refreshWorkoutUI(); refreshSleepUI(); refreshTip(); refreshInsights(); }
+
+    // ===== Offline + SW =====
+    function updateOffline(){ $('#offline').classList.toggle('show', !navigator.onLine); }
+    window.addEventListener('online', updateOffline); window.addEventListener('offline', updateOffline);
+
+    // ===== Init =====
+document.addEventListener('DOMContentLoaded', () => {
+  const s = jget('settings', {});
+  jset('settings', { ...defaults, ...s, lastDate: s.lastDate || today(), theme: s.theme || null });
+  applyTheme();
+  initWorkoutUI();
+  refreshHome();
+  renderWorkoutHistory();
+  drawTrends();
+  updateOffline();
+  ensureDayRollover();
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+});
+  </script>
+</body>
+</html>
